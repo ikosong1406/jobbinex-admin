@@ -29,8 +29,6 @@ export default function App() {
         </Route>
 
         {/* Fallback for any protected route that doesn't match above */}
-        {/* Redirects any unmatched path inside the protected area back to the dashboard */}
-        <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Router>

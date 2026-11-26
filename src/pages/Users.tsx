@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   FaUser,
   FaPhone,
@@ -9,14 +9,30 @@ import {
   FaEye,
   FaFileAlt,
   FaUserTag,
+  FaEnvelope,
+  FaBuilding,
+  FaMapMarkerAlt,
+  FaExternalLinkAlt,
+  FaShieldAlt,
+  FaCheckCircle,
+  FaExclamationCircle,
+  FaLock,
+  FaArrowLeft,
+  FaChevronDown,
 } from "react-icons/fa";
 import { IoClose } from "react-icons/io5";
+import { FiChevronRight } from "react-icons/fi";
 import axios, { AxiosError } from "axios";
 import { toast, Toaster } from "react-hot-toast";
 import Api from "../components/Api";
 
 const USERS_ENDPOINT = `${Api}/admin/getUsers`;
 const PRIMARY_COLOR = "#4eaa3c";
+const DEEP = "#17231a";
+
+// --------------------------------------------------
+// Types
+// --------------------------------------------------
 
 interface User {
   _id: string;
@@ -51,6 +67,194 @@ interface ApiResponse {
   message?: string;
 }
 
+// --------------------------------------------------
+// Helpers
+// --------------------------------------------------
+
+const getSafeUserName = (user: User) =>
+  `${user.firstname || "Unknown"} ${user.lastname || "User"}`;
+
+const getUserInitials = (user: User) => {
+  const first = user.firstname?.charAt(0) || "U";
+  const last = user.lastname?.charAt(0) || "U";
+  return `${first}${last}`.toUpperCase();
+};
+
+const getSafeEmail = (user: User) => user.email || "N/A";
+const getSafePhone = (user: User) => user.phonenumber || "N/A";
+const getSafePlanName = (user: User) => user.plan?.name || "No Plan";
+const getJobCount = (user: User) => user.jobs?.length || 0;
+const getSafeCreatedAt = (user: User) =>
+  user.createdAt || new Date().toISOString();
+const getSafeIndustries = (user: User) =>
+  user.preferredIndustries || "Not specified";
+const getSafeRoles = (user: User) => user.preferredRoles || "Not specified";
+const getSafeLocations = (user: User) =>
+  user.preferredLocations || "Not specified";
+const getHasAssistant = (user: User) => (user.assistant ? "Yes" : "No");
+
+const getPlanExpiry = (user: User) => {
+  if (!user.plan?.expiresAt) return "No active plan";
+  return new Date(user.plan.expiresAt).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const isPlanExpired = (user: User) => {
+  if (!user.plan?.expiresAt) return false;
+  try {
+    return new Date(user.plan.expiresAt) < new Date();
+  } catch {
+    return false;
+  }
+};
+
+const formatDate = (dateString: string) => {
+  if (!dateString) return "N/A";
+  try {
+    return new Date(dateString).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "Invalid Date";
+  }
+};
+
+const formatSimpleDate = (dateString: string) => {
+  if (!dateString) return "N/A";
+  try {
+    return new Date(dateString).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  } catch {
+    return "Invalid Date";
+  }
+};
+
+// Matches JobScreen plan pill styles
+const PLAN_STYLES: Record<string, string> = {
+  Elite: "bg-violet-50 text-violet-700 ring-violet-100",
+  Professional: "bg-blue-50 text-blue-700 ring-blue-100",
+  Premium: "bg-blue-50 text-blue-700 ring-blue-100",
+  Starter: "bg-emerald-50 text-emerald-700 ring-emerald-100",
+  Basic: "bg-emerald-50 text-emerald-700 ring-emerald-100",
+};
+
+// --------------------------------------------------
+// Reusable UI pieces (mirrors JobScreen)
+// --------------------------------------------------
+
+const SectionHeader: React.FC<{ title: string; description?: string }> = ({
+  title,
+  description,
+}) => (
+  <div className="mb-4">
+    <div className="flex items-center gap-2">
+      <span className="w-1 h-5 bg-[#4eaa3c] rounded-full" />
+      <h2 className="font-bold text-gray-900 text-lg">{title}</h2>
+    </div>
+    {description && (
+      <p className="text-xs text-gray-400 mt-1 pl-3">{description}</p>
+    )}
+  </div>
+);
+
+const baseInput =
+  "w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#4eaa3c] focus:ring-4 focus:ring-green-50";
+
+const baseLabel =
+  "flex items-center gap-1.5 text-xs font-semibold text-gray-600 mb-1.5";
+
+const DetailRow: React.FC<{
+  icon: React.ReactNode;
+  label: string;
+  value?: React.ReactNode;
+}> = ({ icon, label, value }) => (
+  <div className="flex items-start gap-3 py-3">
+    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[#4eaa3c] text-xs">
+      {icon}
+    </div>
+    <div className="min-w-0 flex-1">
+      <p className="text-xs font-semibold text-gray-500">{label}</p>
+      <div className="mt-0.5 break-words text-sm font-semibold text-gray-900">
+        {value || <span className="text-gray-400 font-normal">Not set</span>}
+      </div>
+    </div>
+  </div>
+);
+
+const PlanPill = ({ user }: { user: User }) => {
+  const name = getSafePlanName(user);
+  if (name === "No Plan") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-bold text-gray-500">
+        No plan
+      </span>
+    );
+  }
+  const expired = isPlanExpired(user);
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span
+        className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-bold ring-1 ring-inset ${
+          PLAN_STYLES[name] || "bg-gray-50 text-gray-600 ring-gray-100"
+        }`}
+      >
+        {name}
+      </span>
+      <span
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+          expired
+            ? "bg-rose-50 text-rose-700"
+            : "bg-emerald-50 text-emerald-700"
+        }`}
+      >
+        {expired ? (
+          <FaExclamationCircle className="text-[8px]" />
+        ) : (
+          <FaCheckCircle className="text-[8px]" />
+        )}
+        {expired ? "Expired" : "Active"}
+      </span>
+    </span>
+  );
+};
+
+const StatCard: React.FC<{
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  tint: string;
+}> = ({ icon, label, value, tint }) => (
+  <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+    <div className="flex items-center gap-3">
+      <div
+        className={`flex h-10 w-10 items-center justify-center rounded-xl ${tint}`}
+      >
+        {icon}
+      </div>
+      <div>
+        <p className="text-xs font-semibold text-gray-500">{label}</p>
+        <p className="text-2xl font-bold text-[#17231a] leading-tight">
+          {value}
+        </p>
+      </div>
+    </div>
+  </div>
+);
+
+// --------------------------------------------------
+// Main
+// --------------------------------------------------
+
 const UsersPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<User[]>([]);
@@ -62,67 +266,8 @@ const UsersPage: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
 
-  // Helper functions with fallbacks
-  const getSafeUserName = (user: User) => {
-    return `${user.firstname || "Unknown"} ${user.lastname || "User"}`;
-  };
-
-  const getUserInitials = (user: User) => {
-    const first = user.firstname?.charAt(0) || "U";
-    const last = user.lastname?.charAt(0) || "U";
-    return `${first}${last}`.toUpperCase();
-  };
-
-  const getSafeEmail = (user: User) => {
-    return user.email || "N/A";
-  };
-
-  const getSafePhone = (user: User) => {
-    return user.phonenumber || "N/A";
-  };
-
-  const getSafePlanName = (user: User) => {
-    return user.plan?.name || "No Plan";
-  };
-
-  const getPlanExpiry = (user: User) => {
-    if (!user.plan?.expiresAt) return "No active plan";
-    return new Date(user.plan.expiresAt).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  };
-
-  const getJobCount = (user: User) => {
-    return user.jobs?.length || 0;
-  };
-
-  const getSafeCreatedAt = (user: User) => {
-    return user.createdAt || new Date().toISOString();
-  };
-
-  const getSafeIndustries = (user: User) => {
-    return user.preferredIndustries || "Not specified";
-  };
-
-  const getSafeRoles = (user: User) => {
-    return user.preferredRoles || "Not specified";
-  };
-
-  const getSafeLocations = (user: User) => {
-    return user.preferredLocations || "Not specified";
-  };
-
-  const getHasAssistant = (user: User) => {
-    return user.assistant ? "Yes" : "No";
-  };
-
-  // Extract users from API response
   const extractUsersFromResponse = (response: ApiResponse): User[] => {
-    if (Array.isArray(response?.data)) {
-      return response.data;
-    }
+    if (Array.isArray(response?.data)) return response.data;
     console.warn("Unexpected API response structure:", response);
     return [];
   };
@@ -130,32 +275,23 @@ const UsersPage: React.FC = () => {
   const fetchUsers = async () => {
     try {
       setLoading(true);
-
       const { data } = await axios.get<ApiResponse>(USERS_ENDPOINT);
-
       const userList = extractUsersFromResponse(data);
-      setUsers(userList.reverse()); // Show newest first
+      setUsers(userList.reverse());
       setFilteredUsers(userList);
-
-      if (userList.length === 0) {
-        toast.error("No users found");
-      }
+      if (userList.length === 0) toast.error("No users found");
     } catch (error) {
       const err = error as AxiosError;
       console.error("Fetch users error:", err.response?.data || err.message);
       toast.error("Failed to load user data.");
-
-      // Optional: Handle specific error codes if needed
-      if (err.response?.status === 401) {
+      if (err.response?.status === 401)
         toast.error("Access denied. Please check permissions.");
-      } else if (err.response?.status === 403) {
+      else if (err.response?.status === 403)
         toast.error("Forbidden access to users data.");
-      } else if (err.response?.status === 404) {
+      else if (err.response?.status === 404)
         toast.error("Users endpoint not found.");
-      } else if (err.response?.status === 500) {
+      else if (err.response?.status === 500)
         toast.error("Server error. Please try again later.");
-      }
-
       setUsers([]);
       setFilteredUsers([]);
     } finally {
@@ -171,7 +307,6 @@ const UsersPage: React.FC = () => {
   useEffect(() => {
     let result = [...users];
 
-    // Apply search filter
     if (searchTerm) {
       const searchLower = searchTerm.toLowerCase();
       result = result.filter((user) => {
@@ -181,7 +316,6 @@ const UsersPage: React.FC = () => {
         const industries = getSafeIndustries(user).toLowerCase();
         const roles = getSafeRoles(user).toLowerCase();
         const locations = getSafeLocations(user).toLowerCase();
-
         return (
           userName.includes(searchLower) ||
           userEmail.includes(searchLower) ||
@@ -193,21 +327,16 @@ const UsersPage: React.FC = () => {
       });
     }
 
-    // Apply plan filter
     if (planFilter !== "all") {
       result = result.filter((user) => {
         const planName = getSafePlanName(user).toLowerCase();
-        if (planFilter === "active") {
+        if (planFilter === "active")
           return user.plan?.name && user.plan?.expiresAt;
-        }
-        if (planFilter === "none") {
-          return !user.plan?.name;
-        }
+        if (planFilter === "none") return !user.plan?.name;
         return planName.includes(planFilter.toLowerCase());
       });
     }
 
-    // Apply date filter
     if (dateFilter !== "all") {
       const now = new Date();
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -220,7 +349,6 @@ const UsersPage: React.FC = () => {
 
       result = result.filter((user) => {
         const userDate = new Date(getSafeCreatedAt(user));
-
         switch (dateFilter) {
           case "today":
             return userDate >= today;
@@ -237,207 +365,230 @@ const UsersPage: React.FC = () => {
     }
 
     setFilteredUsers(result);
-    setCurrentPage(1); // Reset to first page when filters change
+    setCurrentPage(1);
   }, [users, searchTerm, planFilter, dateFilter]);
 
-  const getPlanBadgeColor = (planName: string) => {
-    switch (planName.toLowerCase()) {
-      case "elite":
-        return "bg-purple-100 text-purple-800";
-      case "premium":
-        return "bg-blue-100 text-blue-800";
-      case "basic":
-        return "bg-green-100 text-green-800";
-      case "no plan":
-        return "bg-gray-100 text-gray-800";
-      default:
-        return "bg-gray-100 text-gray-800";
-    }
-  };
+  const stats = useMemo(() => {
+    const total = users.length;
+    const withPlan = users.filter((u) => u.plan?.name).length;
+    const withJobs = users.filter((u) => u.jobs?.length > 0).length;
+    const withAssistant = users.filter((u) => u.assistant).length;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const newToday = users.filter((u) => new Date(u.createdAt) >= today).length;
+    return { total, withPlan, withJobs, withAssistant, newToday };
+  }, [users]);
 
-  const formatDate = (dateString: string) => {
-    if (!dateString) return "N/A";
-    try {
-      return new Date(dateString).toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    } catch {
-      return "Invalid Date";
-    }
-  };
-
-  const formatSimpleDate = (dateString: string) => {
-    if (!dateString) return "N/A";
-    try {
-      return new Date(dateString).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
-    } catch {
-      return "Invalid Date";
-    }
-  };
+  // --------------------------------------------------
+  // User Detail Modal
+  // --------------------------------------------------
 
   const UserDetailModal = () => {
     if (!selectedUser) return null;
+    const user = selectedUser;
 
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-          <div className="p-6">
-            <div className="flex justify-between items-start mb-6">
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900">
-                  User Details
-                </h3>
-                <p className="text-sm text-gray-500">ID: {selectedUser._id}</p>
-              </div>
-              <button
-                onClick={() => setSelectedUser(null)}
-                className="text-gray-400 hover:text-gray-600"
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl">
+          {/* Modal header */}
+          <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-gray-100 bg-white px-5 sm:px-7 py-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                style={{ backgroundColor: DEEP }}
               >
-                <IoClose className="text-xl" />
-              </button>
+                {getUserInitials(user)}
+              </div>
+              <div className="min-w-0">
+                <h3 className="truncate text-base font-bold text-[#17231a]">
+                  {getSafeUserName(user)}
+                </h3>
+                <p className="text-xs text-gray-500 truncate">ID: {user._id}</p>
+              </div>
+            </div>
+            <button
+              onClick={() => setSelectedUser(null)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 transition"
+              aria-label="Close"
+            >
+              <IoClose className="text-lg" />
+            </button>
+          </div>
+
+          <div className="p-5 sm:p-7 space-y-6">
+            {/* Basic info */}
+            <div>
+              <SectionHeader
+                title="Basic information"
+                description="Identity and contact details."
+              />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 rounded-2xl border border-gray-100 bg-white p-2 sm:p-4">
+                <div className="divide-y divide-gray-100">
+                  <DetailRow
+                    icon={<FaUser className="text-[10px]" />}
+                    label="Full name"
+                    value={getSafeUserName(user)}
+                  />
+                  <DetailRow
+                    icon={<FaEnvelope className="text-[10px]" />}
+                    label="Email"
+                    value={getSafeEmail(user)}
+                  />
+                </div>
+                <div className="divide-y divide-gray-100">
+                  <DetailRow
+                    icon={<FaPhone className="text-[10px]" />}
+                    label="Phone number"
+                    value={getSafePhone(user)}
+                  />
+                  <DetailRow
+                    icon={<FaCalendar className="text-[10px]" />}
+                    label="Member since"
+                    value={formatDate(user.createdAt)}
+                  />
+                </div>
+              </div>
             </div>
 
-            <div className="space-y-6">
-              {/* Basic Information */}
-              <div>
-                <h4 className="text-sm font-medium text-gray-700 mb-2">
-                  Basic Information
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg">
-                  <div>
-                    <p className="text-sm text-gray-500">Full Name</p>
-                    <p className="font-medium">
-                      {getSafeUserName(selectedUser)}
-                    </p>
+            {/* Plan info */}
+            <div>
+              <SectionHeader
+                title="Plan & account"
+                description="Subscription and usage snapshot."
+              />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-2xl border border-gray-100 bg-white p-5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                    Current plan
+                  </p>
+                  <div className="mt-2">
+                    <PlanPill user={user} />
                   </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Email</p>
-                    <p className="font-medium">{getSafeEmail(selectedUser)}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Phone Number</p>
-                    <p className="font-medium">{getSafePhone(selectedUser)}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">User ID</p>
-                    <p className="font-medium text-xs">{selectedUser._id}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Plan Information */}
-              <div>
-                <h4 className="text-sm font-medium text-gray-700 mb-2">
-                  Plan Information
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg">
-                  <div>
-                    <p className="text-sm text-gray-500">Current Plan</p>
-                    <span
-                      className={`px-2 py-1 text-xs font-semibold rounded-full ${getPlanBadgeColor(
-                        getSafePlanName(selectedUser)
-                      )}`}
-                    >
-                      {getSafePlanName(selectedUser)}
+                  <p className="mt-2 text-xs text-gray-500">
+                    Expires:{" "}
+                    <span className="font-semibold text-gray-700">
+                      {getPlanExpiry(user)}
                     </span>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Plan Expires</p>
-                    <p className="font-medium">{getPlanExpiry(selectedUser)}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Has Assistant</p>
-                    <p className="font-medium">
-                      {getHasAssistant(selectedUser)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Job Applications</p>
-                    <p className="font-medium">
-                      {getJobCount(selectedUser)} jobs
-                    </p>
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-gray-100 bg-white p-5">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                        Job applications
+                      </p>
+                      <p className="mt-1 text-lg font-bold text-[#17231a]">
+                        {getJobCount(user)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                        Assistant
+                      </p>
+                      <p className="mt-1 text-lg font-bold text-[#17231a]">
+                        {getHasAssistant(user)}
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Preferences */}
-              <div>
-                <h4 className="text-sm font-medium text-gray-700 mb-2">
-                  Job Preferences
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg">
-                  <div>
-                    <p className="text-sm text-gray-500">
-                      Preferred Industries
-                    </p>
-                    <p className="font-medium">
-                      {getSafeIndustries(selectedUser)}
-                    </p>
+            {/* Preferences */}
+            <div>
+              <SectionHeader
+                title="Job preferences"
+                description="What this user is looking for."
+              />
+              <div className="rounded-2xl border border-gray-100 bg-white p-2 sm:p-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
+                  <div className="divide-y divide-gray-100">
+                    <DetailRow
+                      icon={<FaBuilding className="text-[10px]" />}
+                      label="Preferred industries"
+                      value={getSafeIndustries(user)}
+                    />
+                    <DetailRow
+                      icon={<FaBriefcase className="text-[10px]" />}
+                      label="Preferred roles"
+                      value={getSafeRoles(user)}
+                    />
                   </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Preferred Roles</p>
-                    <p className="font-medium">{getSafeRoles(selectedUser)}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Preferred Locations</p>
-                    <p className="font-medium">
-                      {getSafeLocations(selectedUser)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">CV Uploaded</p>
-                    <p className="font-medium">
-                      {selectedUser.cv ? "Yes" : "No"}
-                    </p>
+                  <div className="divide-y divide-gray-100">
+                    <DetailRow
+                      icon={<FaMapMarkerAlt className="text-[10px]" />}
+                      label="Preferred locations"
+                      value={getSafeLocations(user)}
+                    />
+                    <DetailRow
+                      icon={<FaFileAlt className="text-[10px]" />}
+                      label="CV uploaded"
+                      value={user.cv ? "Yes" : "No"}
+                    />
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Job Account */}
-              <div>
-                <h4 className="text-sm font-medium text-gray-700 mb-2">
-                  Job Application Account
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg">
-                  <div>
-                    <p className="text-sm text-gray-500">Job Email</p>
-                    <p className="font-medium">
-                      {selectedUser.jobEmail || "Not set"}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Job Password</p>
-                    <p className="font-medium">
-                      {selectedUser.jobPassword ? "Set" : "Not set"}
-                    </p>
-                  </div>
+            {/* Credentials (dark card — same treatment as JobScreen) */}
+            <div>
+              <SectionHeader
+                title="Application account"
+                description="Credentials used on the user's behalf."
+              />
+              <div className="relative overflow-hidden rounded-2xl bg-[#14251a] p-5 sm:p-7 text-white shadow-lg shadow-green-950/10">
+                <div className="pointer-events-none absolute -right-12 -top-16 h-64 w-64 rounded-full bg-[#4eaa3c]/20 blur-3xl" />
+                <div className="pointer-events-none absolute right-0 bottom-0 opacity-[0.07]">
+                  <FaShieldAlt size={180} />
                 </div>
-              </div>
 
-              {/* Timestamps */}
-              <div>
-                <h4 className="text-sm font-medium text-gray-700 mb-2">
-                  Account Information
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-lg">
-                  <div>
-                    <p className="text-sm text-gray-500">Member Since</p>
-                    <p className="font-medium">
-                      {formatDate(selectedUser.createdAt)}
+                <div className="relative z-10 space-y-3">
+                  <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                      Job email
+                    </p>
+                    <p className="mt-0.5 break-all text-sm font-semibold text-white">
+                      {user.jobEmail || "—"}
                     </p>
                   </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Last Updated</p>
-                    <p className="font-medium">
-                      {formatDate(selectedUser.updatedAt)}
+
+                  <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                      Job password
+                    </p>
+                    <p className="mt-0.5 font-mono text-sm font-semibold text-white">
+                      {user.jobPassword
+                        ? "•".repeat(Math.min(user.jobPassword.length, 12))
+                        : "—"}
+                    </p>
+                  </div>
+
+                  {user.cv && (
+                    <a
+                      href={user.cv}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 transition hover:bg-white/10"
+                    >
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                          CV
+                        </p>
+                        <p className="mt-0.5 truncate text-sm font-semibold text-white">
+                          Open user's CV
+                        </p>
+                      </div>
+                      <FaExternalLinkAlt className="shrink-0 text-[10px] text-white/60" />
+                    </a>
+                  )}
+
+                  <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                      Last updated
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-white">
+                      {formatDate(user.updatedAt)}
                     </p>
                   </div>
                 </div>
@@ -449,8 +600,11 @@ const UsersPage: React.FC = () => {
     );
   };
 
+  // --------------------------------------------------
+  // Desktop table
+  // --------------------------------------------------
+
   const DesktopView = () => {
-    // Calculate pagination
     const indexOfLastItem = currentPage * itemsPerPage;
     const indexOfFirstItem = indexOfLastItem - itemsPerPage;
     const currentUsers = filteredUsers.slice(indexOfFirstItem, indexOfLastItem);
@@ -458,111 +612,73 @@ const UsersPage: React.FC = () => {
 
     return (
       <>
-        <div className="hidden md:block overflow-x-auto bg-white rounded-lg shadow-sm">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                >
-                  User
-                </th>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                >
-                  Contact
-                </th>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                >
-                  Plan
-                </th>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                >
-                  Jobs
-                </th>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                >
-                  Joined
-                </th>
-                <th
-                  scope="col"
-                  className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                >
-                  Actions
-                </th>
+        <div className="hidden md:block overflow-x-auto -mx-5 sm:-mx-7 px-5 sm:px-7">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-gray-100 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <th className="py-2.5 pr-3">User</th>
+                <th className="py-2.5 pr-3">Contact</th>
+                <th className="py-2.5 pr-3">Plan</th>
+                <th className="py-2.5 pr-3">Activity</th>
+                <th className="py-2.5 pr-3">Joined</th>
+                <th className="py-2.5 pr-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
+            <tbody>
               {currentUsers.map((user) => (
-                <tr key={user._id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center">
+                <tr
+                  key={user._id}
+                  className="border-b border-gray-50 last:border-0 hover:bg-gray-50/60"
+                >
+                  <td className="py-3 pr-3">
+                    <div className="flex items-center gap-3">
                       <div
-                        className="flex-shrink-0 h-10 w-10 rounded-full flex items-center justify-center text-white"
-                        style={{ backgroundColor: PRIMARY_COLOR }}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+                        style={{ backgroundColor: DEEP }}
                       >
                         {getUserInitials(user)}
                       </div>
-                      <div className="ml-4">
-                        <div className="text-sm font-medium text-gray-900">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[#17231a]">
                           {getSafeUserName(user)}
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          ID: {user._id.substring(0, 8)}...
-                        </div>
+                        </p>
+                        <p className="truncate text-[11px] text-gray-400">
+                          ID: {user._id.substring(0, 8)}…
+                        </p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="text-sm text-gray-900">
+                  <td className="py-3 pr-3">
+                    <p className="text-sm text-gray-800">
                       {getSafeEmail(user)}
-                    </div>
-                    <div className="text-xs text-gray-500 flex items-center mt-1">
-                      <FaPhone className="mr-1" size={10} />
+                    </p>
+                    <p className="mt-0.5 flex items-center text-[11px] text-gray-500">
+                      <FaPhone className="mr-1 text-[9px]" />
                       {getSafePhone(user)}
-                    </div>
+                    </p>
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="flex flex-col gap-1">
-                      <span
-                        className={`px-2 py-1 text-xs font-semibold rounded-full ${getPlanBadgeColor(
-                          getSafePlanName(user)
-                        )}`}
-                      >
-                        {getSafePlanName(user)}
-                      </span>
-                      <span className="text-xs text-gray-500">
-                        {getPlanExpiry(user)}
-                      </span>
-                    </div>
+                  <td className="py-3 pr-3">
+                    <PlanPill user={user} />
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="text-sm font-medium text-gray-900">
+                  <td className="py-3 pr-3">
+                    <p className="text-sm font-semibold text-[#17231a]">
                       {getJobCount(user)} jobs
-                    </div>
-                    <div className="text-xs text-gray-500">
+                    </p>
+                    <p className="text-[11px] text-gray-500">
                       {getHasAssistant(user)} assistant
-                    </div>
+                    </p>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <td className="py-3 pr-3 whitespace-nowrap text-xs text-gray-500">
                     {formatSimpleDate(getSafeCreatedAt(user))}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                  <td className="py-3 pr-3 text-right">
                     <button
                       onClick={() => setSelectedUser(user)}
-                      className="text-blue-600 hover:text-blue-900 flex items-center gap-1 px-3 py-1 rounded hover:bg-blue-50 transition-colors"
-                      title="View Details"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-[#4eaa3c]"
+                      title="View details"
                     >
-                      <FaEye />
-                      <span>View</span>
+                      <FaEye className="text-[10px]" />
+                      View
                     </button>
                   </td>
                 </tr>
@@ -573,15 +689,15 @@ const UsersPage: React.FC = () => {
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="flex justify-center items-center space-x-2 mt-4">
+          <div className="mt-5 flex items-center justify-center gap-2">
             <button
               onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
               disabled={currentPage === 1}
-              className="px-3 py-1 border rounded disabled:opacity-50 disabled:cursor-not-allowed"
+              className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Previous
             </button>
-            <span className="text-sm text-gray-600">
+            <span className="text-xs text-gray-500">
               Page {currentPage} of {totalPages}
             </span>
             <button
@@ -589,7 +705,7 @@ const UsersPage: React.FC = () => {
                 setCurrentPage((prev) => Math.min(prev + 1, totalPages))
               }
               disabled={currentPage === totalPages}
-              className="px-3 py-1 border rounded disabled:opacity-50 disabled:cursor-not-allowed"
+              className="rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Next
             </button>
@@ -599,279 +715,222 @@ const UsersPage: React.FC = () => {
     );
   };
 
+  // --------------------------------------------------
+  // Mobile list
+  // --------------------------------------------------
+
   const MobileView = () => (
-    <div className="md:hidden space-y-4">
+    <div className="md:hidden space-y-3">
       {filteredUsers.slice(0, itemsPerPage * currentPage).map((user) => (
-        <div key={user._id} className="bg-white rounded-lg shadow-sm p-4">
-          <div className="flex justify-between items-start">
-            <div className="flex-1">
-              <div className="flex items-center">
-                <div
-                  className="flex-shrink-0 h-10 w-10 rounded-full flex items-center justify-center text-white"
-                  style={{ backgroundColor: PRIMARY_COLOR }}
-                >
-                  {getUserInitials(user)}
-                </div>
-                <div className="ml-3">
-                  <h3 className="text-sm font-medium text-gray-900">
-                    {getSafeUserName(user)}
-                  </h3>
-                  <p className="text-xs text-gray-500">{getSafeEmail(user)}</p>
-                  <p className="text-xs text-gray-500 flex items-center mt-1">
-                    <FaPhone className="mr-1" size={10} />
-                    {getSafePhone(user)}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-3 space-y-2">
-                <div className="flex justify-between items-center">
-                  <span className="text-xs font-medium">Plan:</span>
-                  <span
-                    className={`px-2 py-1 text-xs font-semibold rounded-full ${getPlanBadgeColor(
-                      getSafePlanName(user)
-                    )}`}
-                  >
-                    {getSafePlanName(user)}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-xs font-medium">Jobs:</span>
-                  <span className="text-xs">{getJobCount(user)} applied</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-xs font-medium">Joined:</span>
-                  <span className="text-xs text-gray-500">
-                    {formatSimpleDate(getSafeCreatedAt(user))}
-                  </span>
-                </div>
-              </div>
+        <button
+          key={user._id}
+          onClick={() => setSelectedUser(user)}
+          className="group w-full rounded-2xl border border-gray-100 bg-white p-4 text-left shadow-sm transition hover:border-emerald-200 hover:shadow-md"
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white"
+              style={{ backgroundColor: DEEP }}
+            >
+              {getUserInitials(user)}
             </div>
-            <div className="flex flex-col items-end space-y-2">
-              <button
-                onClick={() => setSelectedUser(user)}
-                className="text-blue-600 hover:text-blue-900 p-2"
-                title="View Details"
-              >
-                <FaEye />
-              </button>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold text-[#17231a] group-hover:text-[#4eaa3c] transition">
+                {getSafeUserName(user)}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-gray-500">
+                {getSafeEmail(user)}
+              </p>
+              <p className="mt-0.5 flex items-center text-[11px] text-gray-500">
+                <FaPhone className="mr-1 text-[9px]" />
+                {getSafePhone(user)}
+              </p>
+            </div>
+            <FiChevronRight className="shrink-0 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-gray-500" />
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <PlanPill user={user} />
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+            <div>
+              <p className="font-semibold text-gray-400">Jobs</p>
+              <p className="mt-0.5 font-bold text-[#17231a]">
+                {getJobCount(user)} applied
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-gray-400">Joined</p>
+              <p className="mt-0.5 font-semibold text-gray-700">
+                {formatSimpleDate(getSafeCreatedAt(user))}
+              </p>
             </div>
           </div>
-        </div>
+        </button>
       ))}
 
-      {/* Load More for Mobile */}
       {filteredUsers.length > itemsPerPage * currentPage && (
         <button
           onClick={() => setCurrentPage((prev) => prev + 1)}
-          className="w-full py-2 text-sm font-medium text-white rounded-lg"
-          style={{ backgroundColor: PRIMARY_COLOR }}
+          className="w-full rounded-xl bg-[#17231a] py-2.5 text-sm font-semibold text-white transition hover:bg-[#263d2a]"
         >
-          Load More
+          Load more
         </button>
       )}
     </div>
   );
 
-  const calculateStats = () => {
-    const total = users.length;
-    const withPlan = users.filter((u) => u.plan?.name).length;
-    const withJobs = users.filter((u) => u.jobs?.length > 0).length;
-    const withAssistant = users.filter((u) => u.assistant).length;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const newToday = users.filter((u) => new Date(u.createdAt) >= today).length;
-
-    return {
-      total,
-      withPlan,
-      withJobs,
-      withAssistant,
-      newToday,
-    };
-  };
-
-  const stats = calculateStats();
+  // --------------------------------------------------
+  // Loading
+  // --------------------------------------------------
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-500 mx-auto" />
-          <p className="mt-4 text-gray-600">Loading users...</p>
-        </div>
+      <div className="min-h-[70vh] flex flex-col items-center justify-center">
+        <div className="w-12 h-12 border-4 border-gray-200 border-t-[#4eaa3c] rounded-full animate-spin" />
+        <p className="mt-4 text-sm text-gray-500">Loading users…</p>
       </div>
     );
   }
 
+  // --------------------------------------------------
+  // Page
+  // --------------------------------------------------
+
   return (
-    <div className="min-h-screen bg-gray-50 py-8 px-4">
-      <Toaster />
+    <div className="w-full max-w-[1400px] mx-auto space-y-6 px-2 py-2">
+      <Toaster position="top-center" />
       <UserDetailModal />
 
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-gray-900">User Management</h1>
-          <p className="text-gray-600 mt-2">
-            Manage and view all registered users
-          </p>
-        </div>
+      {/* Stats */}
+      <section className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          icon={<FaUser className="text-blue-600 text-sm" />}
+          label="Total users"
+          value={stats.total}
+          tint="bg-blue-50"
+        />
+        <StatCard
+          icon={<FaBriefcase className="text-[#4eaa3c] text-sm" />}
+          label="Active plans"
+          value={stats.withPlan}
+          tint="bg-emerald-50"
+        />
+        <StatCard
+          icon={<FaFileAlt className="text-violet-600 text-sm" />}
+          label="With job applications"
+          value={stats.withJobs}
+          tint="bg-violet-50"
+        />
+        <StatCard
+          icon={<FaCalendar className="text-amber-600 text-sm" />}
+          label="New today"
+          value={stats.newToday}
+          tint="bg-amber-50"
+        />
+      </section>
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          <div className="bg-white rounded-lg shadow-sm p-4">
-            <div className="flex items-center">
-              <div className="p-2 rounded-full bg-blue-100 mr-3">
-                <FaUser className="text-blue-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Total Users</p>
-                <p className="text-2xl font-bold">{stats.total}</p>
-              </div>
+      {/* Filters */}
+      <section className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-5 shadow-sm">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div className="md:col-span-6 relative">
+            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
+              <FaSearch className="text-xs" />
             </div>
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search by name, email, phone, or preferences…"
+              className={`${baseInput} pl-9`}
+            />
           </div>
-          <div className="bg-white rounded-lg shadow-sm p-4">
-            <div className="flex items-center">
-              <div className="p-2 rounded-full bg-green-100 mr-3">
-                <FaBriefcase className="text-green-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Active Plans</p>
-                <p className="text-2xl font-bold">{stats.withPlan}</p>
-              </div>
+
+          <div className="md:col-span-3 relative">
+            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
+              <FaUserTag className="text-xs" />
             </div>
+            <select
+              value={planFilter}
+              onChange={(e) => setPlanFilter(e.target.value)}
+              className={`${baseInput} pl-9 appearance-none pr-9`}
+            >
+              <option value="all">All plans</option>
+              <option value="active">Active plans</option>
+              <option value="elite">Elite</option>
+              <option value="professional">Professional</option>
+              <option value="premium">Premium</option>
+              <option value="starter">Starter</option>
+              <option value="basic">Basic</option>
+              <option value="none">No plan</option>
+            </select>
+            <FaChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-[10px]" />
           </div>
-          <div className="bg-white rounded-lg shadow-sm p-4">
-            <div className="flex items-center">
-              <div className="p-2 rounded-full bg-purple-100 mr-3">
-                <FaFileAlt className="text-purple-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Job Applications</p>
-                <p className="text-2xl font-bold">{stats.withJobs}</p>
-              </div>
-            </div>
-          </div>
-          <div className="bg-white rounded-lg shadow-sm p-4">
-            <div className="flex items-center">
-              <div className="p-2 rounded-full bg-yellow-100 mr-3">
-                <FaCalendar className="text-yellow-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">New Today</p>
-                <p className="text-2xl font-bold">{stats.newToday}</p>
-              </div>
-            </div>
-          </div>
-        </div>
 
-        {/* Filters */}
-        <div className="bg-white rounded-lg shadow-sm p-4 mb-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="relative flex-1 max-w-md">
-              <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400">
-                <FaSearch />
-              </div>
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search by name, email, phone, or preferences..."
-                className="w-full px-4 py-2 pl-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent"
-              />
+          <div className="md:col-span-3 relative">
+            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
+              <FaCalendar className="text-xs" />
             </div>
-
-            <div className="flex gap-3">
-              <div className="relative">
-                <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400">
-                  <FaUserTag />
-                </div>
-                <select
-                  value={planFilter}
-                  onChange={(e) => setPlanFilter(e.target.value)}
-                  className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent appearance-none"
-                >
-                  <option value="all">All Plans</option>
-                  <option value="active">Active Plans</option>
-                  <option value="elite">Elite</option>
-                  <option value="premium">Premium</option>
-                  <option value="basic">Basic</option>
-                  <option value="none">No Plan</option>
-                </select>
-              </div>
-
-              <div className="relative">
-                <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400">
-                  <FaCalendar />
-                </div>
-                <select
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
-                  className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent appearance-none"
-                >
-                  <option value="all">All Time</option>
-                  <option value="today">Today</option>
-                  <option value="yesterday">Yesterday</option>
-                  <option value="last7">Last 7 Days</option>
-                  <option value="last30">Last 30 Days</option>
-                </select>
-              </div>
-
-              <button
-                onClick={fetchUsers}
-                className="flex items-center justify-center px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                <FaSync className="mr-2" />
-                Refresh
-              </button>
-            </div>
+            <select
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              className={`${baseInput} pl-9 appearance-none pr-9`}
+            >
+              <option value="all">All time</option>
+              <option value="today">Today</option>
+              <option value="yesterday">Yesterday</option>
+              <option value="last7">Last 7 days</option>
+              <option value="last30">Last 30 days</option>
+            </select>
+            <FaChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-[10px]" />
           </div>
         </div>
+      </section>
 
-        {/* Users List */}
-        <div className="bg-white rounded-lg shadow-sm p-4 md:p-6">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-lg font-semibold text-gray-900">
-              User Directory{" "}
-              {filteredUsers.length > 0 && `(${filteredUsers.length})`}
-            </h2>
-            <div className="text-sm text-gray-500">
-              {stats.withAssistant} with assistants • {stats.withPlan} with
-              plans
+      {/* Users list */}
+      <section className="rounded-2xl border border-gray-100 bg-white p-5 sm:p-7 shadow-sm">
+        <SectionHeader
+          title="User directory"
+          description={
+            filteredUsers.length > 0
+              ? `${filteredUsers.length} ${
+                  filteredUsers.length === 1 ? "result" : "results"
+                }`
+              : "No users match the current filters."
+          }
+        />
+
+        {filteredUsers.length === 0 ? (
+          <div className="rounded-2xl border border-gray-100 bg-white p-12 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-[#4eaa3c]">
+              <FaUser size={18} />
             </div>
+            <p className="mt-4 text-sm font-bold text-[#17231a]">
+              {searchTerm || planFilter !== "all" || dateFilter !== "all"
+                ? "No matching users found"
+                : "No users found"}
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+              {searchTerm || planFilter !== "all" || dateFilter !== "all"
+                ? "Try adjusting your filters."
+                : "Users will appear here once they register."}
+            </p>
+            <button
+              onClick={fetchUsers}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#17231a] hover:bg-[#263d2a] text-white px-5 py-2.5 text-xs font-semibold transition"
+            >
+              <FaSync className="text-[10px]" />
+              Refresh list
+            </button>
           </div>
-
-          {filteredUsers.length === 0 ? (
-            <div className="text-center py-12">
-              <div className="text-gray-400 text-4xl mb-4">
-                <FaUser />
-              </div>
-              <h3 className="text-lg font-medium text-gray-900 mb-2">
-                {searchTerm || planFilter !== "all" || dateFilter !== "all"
-                  ? "No matching users found"
-                  : "No users found"}
-              </h3>
-              <p className="text-gray-500 mb-4">
-                {searchTerm || planFilter !== "all" || dateFilter !== "all"
-                  ? "Try adjusting your filters"
-                  : "Users will appear here once they register"}
-              </p>
-              <button
-                onClick={fetchUsers}
-                className="px-4 py-2 text-sm font-medium text-white rounded-lg"
-                style={{ backgroundColor: PRIMARY_COLOR }}
-              >
-                Refresh List
-              </button>
-            </div>
-          ) : (
-            <>
-              <DesktopView />
-              <MobileView />
-            </>
-          )}
-        </div>
-      </div>
+        ) : (
+          <>
+            <DesktopView />
+            <MobileView />
+          </>
+        )}
+      </section>
     </div>
   );
 };
