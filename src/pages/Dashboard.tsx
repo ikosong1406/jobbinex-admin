@@ -567,55 +567,6 @@ const OverviewPage: React.FC = () => {
           }}
           href="/admin/assistant"
         />
-        <StatCard
-          icon={<FaBriefcase className="text-violet-600 text-sm" />}
-          label="Jobs assigned"
-          value={formatNumber(a.totalJobs)}
-          tint="bg-violet-50"
-        />
-        <StatCard
-          icon={<FaUserShield className="text-amber-600 text-sm" />}
-          label="Administrators"
-          value={formatNumber(a.totalAdmins)}
-          tint="bg-amber-50"
-          href="/admin/profile"
-        />
-      </section>
-
-      {/* Plan status KPIs */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <MiniStat
-            icon={<FaUsers className="text-[#4eaa3c] text-sm" />}
-            label="With a plan"
-            value={a.usersWithPlan}
-            tint="bg-emerald-50"
-          />
-        </div>
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <MiniStat
-            icon={<FaRegSmile className="text-gray-500 text-sm" />}
-            label="No plan"
-            value={a.usersWithoutPlan}
-            tint="bg-gray-50"
-          />
-        </div>
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <MiniStat
-            icon={<FaCheckCircle className="text-emerald-600 text-sm" />}
-            label="Active plans"
-            value={a.activePlanCount}
-            tint="bg-emerald-50"
-          />
-        </div>
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <MiniStat
-            icon={<FaExclamationCircle className="text-rose-600 text-sm" />}
-            label="Expired plans"
-            value={a.expiredPlanCount}
-            tint="bg-rose-50"
-          />
-        </div>
       </section>
 
       {/* Plan distribution (now using the dark card treatment) + recent users */}
@@ -739,26 +690,6 @@ const OverviewPage: React.FC = () => {
               );
             })}
           </div>
-        </div>
-      </section>
-
-      {/* Assignment snapshot (mini KPI row) */}
-      <section className="grid grid-cols-2 gap-4">
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <MiniStat
-            icon={<FaBriefcase className="text-violet-600 text-sm" />}
-            label="Users with jobs"
-            value={a.usersWithJobs}
-            tint="bg-violet-50"
-          />
-        </div>
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <MiniStat
-            icon={<FaUserTie className="text-[#4eaa3c] text-sm" />}
-            label="Users with assistant"
-            value={a.usersWithAssistant}
-            tint="bg-emerald-50"
-          />
         </div>
       </section>
     </div>
