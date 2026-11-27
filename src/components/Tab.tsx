@@ -10,12 +10,6 @@ import logo from "../assets/logo1.png";
 
 const PRIMARY_COLOR = "#4eaa3c";
 
-interface ClientUserData {
-  firstname?: string;
-  lastname?: string;
-  [key: string]: unknown;
-}
-
 interface TabItem {
   path: string;
   name: string;
