@@ -20,7 +20,7 @@ export default function App() {
         {/* Public Routes (Accessible without login) */}
         <Route path="/" element={<Login />} />
         <Route path="/admin" element={<TabLayout />}>
-          <Route index element={<Navigate to="users" replace />} />
+          <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="users" element={<Users />} />
           <Route path="assistant" element={<Assistant />} />
