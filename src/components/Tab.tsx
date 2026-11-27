@@ -1,15 +1,12 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import type { ReactNode } from "react";
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { IoGridOutline, IoLogOutOutline } from "react-icons/io5";
 import { FaBriefcase, FaUserCircle, FaUsers } from "react-icons/fa";
-import { MdOutlineMessage, MdPayments } from "react-icons/md";
 import { FiChevronRight } from "react-icons/fi";
-import axios from "axios";
 import localforage from "localforage";
 import toast from "react-hot-toast";
 import logo from "../assets/logo1.png";
-import Api from "../components/Api";
 
 const PRIMARY_COLOR = "#4eaa3c";
 
@@ -31,7 +28,7 @@ const tabs: TabItem[] = [
   {
     path: "/admin/dashboard",
     name: "Overview",
-    icon: <MdPayments />,
+    icon: <IoGridOutline />,
     description: "Overview of all data and statistics",
   },
   {
@@ -61,7 +58,6 @@ const Tab = () => {
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== "undefined" && window.innerWidth < 768,
   );
-  const [userData, setUserData] = useState<ClientUserData | null>(null);
 
   // --- Resize handling ---
   useEffect(() => {

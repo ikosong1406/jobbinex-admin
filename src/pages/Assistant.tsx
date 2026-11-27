@@ -8,12 +8,10 @@ import {
   FaUserFriends,
   FaBriefcase,
   FaComments,
-  FaCircle,
   FaUserCheck,
   FaEnvelope,
   FaShieldAlt,
   FaChevronDown,
-  FaArrowLeft,
 } from "react-icons/fa";
 import { IoClose } from "react-icons/io5";
 import { FiChevronRight } from "react-icons/fi";
@@ -22,7 +20,6 @@ import { toast, Toaster } from "react-hot-toast";
 import Api from "../components/Api";
 
 const ASSISTANTS_ENDPOINT = `${Api}/admin/getAssistant`;
-const PRIMARY_COLOR = "#4eaa3c";
 const DEEP = "#17231a";
 
 // --------------------------------------------------

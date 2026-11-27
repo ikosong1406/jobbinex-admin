@@ -1,16 +1,13 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
   FaUser,
-  FaEnvelope,
   FaTrash,
   FaSearch,
   FaSync,
   FaPhone,
   FaUserShield,
-  FaClock,
   FaUserCheck,
 } from "react-icons/fa";
-import { FiChevronRight } from "react-icons/fi";
 import axios, { AxiosError } from "axios";
 import localforage from "localforage";
 import { useNavigate } from "react-router-dom";
@@ -19,7 +16,6 @@ import Api from "../components/Api";
 
 const ADMINS_ENDPOINT = `${Api}/admin/getAdmins`;
 const DELETE_ADMIN_ENDPOINT = `${Api}/admin/deleteAdmin`;
-const PRIMARY_COLOR = "#4eaa3c";
 const DEEP = "#17231a";
 
 // --------------------------------------------------
@@ -61,21 +57,6 @@ const getAdminInitials = (a: Admin) => {
 const getSafeEmail = (a: Admin) => a.email || "N/A";
 const getSafePhone = (a: Admin) => a.phonenumber || "N/A";
 const getSafeRole = (a: Admin) => a.role || "Admin";
-
-const formatDate = (dateString?: string) => {
-  if (!dateString) return "N/A";
-  try {
-    return new Date(dateString).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return "Invalid Date";
-  }
-};
 
 // --------------------------------------------------
 // Reusable UI pieces (mirrors JobScreen)
@@ -138,7 +119,6 @@ const AdminsPage: React.FC = () => {
   const [admins, setAdmins] = useState<Admin[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const extractAdminsFromResponse = (response: ApiResponse): Admin[] => {
     if (Array.isArray(response)) return response as unknown as Admin[];
@@ -157,7 +137,6 @@ const AdminsPage: React.FC = () => {
       const { data } = await axios.get<ApiResponse>(ADMINS_ENDPOINT);
       const adminList = extractAdminsFromResponse(data);
       setAdmins(adminList);
-      setLastUpdated(new Date());
       if (adminList.length === 0) toast.error("No admins found");
     } catch (error) {
       const err = error as AxiosError;

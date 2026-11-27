@@ -16,8 +16,6 @@ import {
   FaShieldAlt,
   FaCheckCircle,
   FaExclamationCircle,
-  FaLock,
-  FaArrowLeft,
   FaChevronDown,
 } from "react-icons/fa";
 import { IoClose } from "react-icons/io5";
@@ -27,7 +25,6 @@ import { toast, Toaster } from "react-hot-toast";
 import Api from "../components/Api";
 
 const USERS_ENDPOINT = `${Api}/admin/getUsers`;
-const PRIMARY_COLOR = "#4eaa3c";
 const DEEP = "#17231a";
 
 // --------------------------------------------------
@@ -169,9 +166,6 @@ const SectionHeader: React.FC<{ title: string; description?: string }> = ({
 
 const baseInput =
   "w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-[#4eaa3c] focus:ring-4 focus:ring-green-50";
-
-const baseLabel =
-  "flex items-center gap-1.5 text-xs font-semibold text-gray-600 mb-1.5";
 
 const DetailRow: React.FC<{
   icon: React.ReactNode;
