@@ -2,15 +2,11 @@ import React, { useState, useEffect, useMemo } from "react";
 import {
   FaUsers,
   FaUserTie,
-  FaBriefcase,
-  FaUserShield,
   FaSync,
   FaArrowUp,
   FaArrowDown,
-  FaCheckCircle,
   FaExclamationCircle,
   FaChartPie,
-  FaRegSmile,
 } from "react-icons/fa";
 import { FiChevronRight, FiTrendingUp } from "react-icons/fi";
 import axios, { AxiosError } from "axios";
