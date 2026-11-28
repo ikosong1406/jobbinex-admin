@@ -21,7 +21,7 @@ const ADMINS_ENDPOINT = `${Api}/admin/getAdmins`;
 const DEEP = "#17231a";
 
 // --------------------------------------------------
-// Types
+// Type
 // --------------------------------------------------
 
 interface Plan {
